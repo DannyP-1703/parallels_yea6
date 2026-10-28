@@ -31,18 +31,18 @@ static void apply_boundary_conditions(double *u, int N)
 {
     // no need because of calloc
 
-    for (int j = 0; j <= N; ++j) {
-        for (int k = 0; k <= N; ++k) {
-            u[index3(0, j, k, N)] = 0.0;
-            u[index3(N, j, k, N)] = 0.0;
-        }
-    }
-    for (int i = 0; i <= N; ++i) {
-        for (int j = 0; j <= N; ++j) {
-            u[index3(i, j, 0, N)] = 0.0;
-            u[index3(i, j, N, N)] = 0.0;
-        }
-    }
+    // for (int j = 0; j <= N; ++j) {
+    //     for (int k = 0; k <= N; ++k) {
+    //         u[index3(0, j, k, N)] = 0.0;
+    //         u[index3(N, j, k, N)] = 0.0;
+    //     }
+    // }
+    // for (int i = 0; i <= N; ++i) {
+    //     for (int j = 0; j <= N; ++j) {
+    //         u[index3(i, j, 0, N)] = 0.0;
+    //         u[index3(i, j, N, N)] = 0.0;
+    //     }
+    // }
     
     // periodic boundary condition `u(x, 0, z, t) = u(x, L_y, z, t)`. u[i, N, k] is implicitly calculated 
     for (int i = 0; i <= N; ++i) {
@@ -167,19 +167,11 @@ int main(int argc, char **argv)
     /* CFL stability condition `tau^2 * (1 / hx^2 + 1 / hy^2 + 1 / hz^2) <= 1` */
     double cfl = tau * tau * (1.0 / (h.x * h.x) + 1.0 / (h.y * h.y) + 1.0 / (h.z * h.z));
     if (cfl > 1.0) {
-        fprintf(stderr, "Unstable time step: CFL value = %.6g > 1.\nIncrease K or reduce N.\n", cfl);
+        fprintf(stderr, "Unstable time step: CFL value = %.6g > 1.\nIncrease K or reduce T.\n", cfl);
         return EXIT_FAILURE;
     }
 
     size_t M = (size_t)N + 1;
-
-    // if (M > (size_t)-1 / M ||
-    //     M * M > (size_t)-1 / M ||
-    //     M * M * M > (size_t)-1 / sizeof(double)) {
-    //     fprintf(stderr, "Grid size overflow.\n");
-    //     return EXIT_FAILURE;
-    // }
-
     size_t total = M * M * M;
 
     double *prev = calloc(total, sizeof(double));
@@ -210,14 +202,14 @@ int main(int argc, char **argv)
     calculate_u0(prev, N, &h, &L);
     printf("Layer   0. Current max error: %.8e\n", max_error);
     
-    calculate_u1(curr, next, N, &h, tau);
+    calculate_u1(curr, prev, N, &h, tau);
     max_error = compute_max_error(curr, N, &h, &L, tau);
     printf("Layer   1. Current max error: %.8e\n", max_error);
 
     for (int n = 1; n < K; ++n) {
         calculate_u_next(next, curr, prev, N, &h, tau);
         double tn = tau * (n + 1);
-        max_error = compute_max_error(curr, N, &h, &L, tn);
+        max_error = compute_max_error(next, N, &h, &L, tn);
         printf("Layer %3d. Current max error: %.8e\n", n + 1, max_error);
 
         // shift the grid

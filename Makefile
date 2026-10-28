@@ -1,18 +1,33 @@
 
 CC = gcc
 CFLAGS = -O3 -std=c17 -Wall -Wextra
+OMPFLAGS = -fopenmp
 LDLIBS = -lm
 
-TARGET = bin/sequential
-SRC = sequential.c
+BIN_DIR = bin
 
-.PHONY: all clean
+SEQ_SRC = sequential.c
+SEQ_TARGET = $(BIN_DIR)/sequential
 
-all: $(TARGET)
+OMP_SRC = openmp.c
+OMP_TARGET = $(BIN_DIR)/openmp
 
-$(TARGET): $(SRC)
-	mkdir -p bin
-	$(CC) $(CFLAGS) $(SRC) -o $@ $(LDLIBS)
+.PHONY: all clean sequential parallel
+
+all: sequential parallel
+
+sequential: $(SEQ_TARGET)
+
+parallel: $(OMP_TARGET)
+
+$(BIN_DIR):
+	mkdir -p $(BIN_DIR)
+
+$(SEQ_TARGET): $(SEQ_SRC) | $(BIN_DIR)
+	$(CC) $(CFLAGS) $< -o $@ $(LDLIBS)
+
+$(OMP_TARGET): $(OMP_SRC) | $(BIN_DIR)
+	$(CC) $(CFLAGS) $(OMPFLAGS) $< -o $@ $(LDLIBS)
 
 clean:
-	rm -f $(TARGET)
+	rm -f $(SEQ_TARGET) $(OMP_TARGET)

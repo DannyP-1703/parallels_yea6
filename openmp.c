@@ -145,12 +145,12 @@ static double compute_max_error(const double *u, int N, Vec3 *h, Vec3 *L, double
 int main(int argc, char **argv)
 {
     int N = 128;
-    int K = 256;
-    double T = 1.0;
-    Vec3 L = { 1., 1., 1.};
+    int K = 20;
+    double T = 0.01;
+    Vec3 L = { M_PI, M_PI, M_PI};
 
     if (argc > 7) {
-        fprintf(stderr, "Usage: %s [N=128] [Lx=1.0 Ly=1.0 Lz=1.0] [K=256] [T=1.0] \n", argv[0]);
+        fprintf(stderr, "Usage: %s [N=128] [Lx=pi Ly=pi Lz=pi] [K=20] [T=0.01] \n", argv[0]);
         return EXIT_FAILURE;
     }
 
@@ -204,19 +204,23 @@ int main(int argc, char **argv)
 
     double start = omp_get_wtime();
     double max_error = 0.0;
+    double max_layer_error = 0.0;
 
     calculate_u0(prev, N, &h, &L);
-    // printf("Layer   0. Current max error: %.8e\n", max_error);
+    // printf("Layer   0. Current max error: %.8e\n", max_layer_error);
     
     calculate_u1(curr, prev, N, &h, tau);
-    max_error = compute_max_error(curr, N, &h, &L, tau);
-    // printf("Layer   1. Current max error: %.8e\n", max_error);
+    max_layer_error = compute_max_error(curr, N, &h, &L, tau);
+    // printf("Layer   1. Current max error: %.8e\n", max_layer_error);
 
     for (int n = 1; n < K; ++n) {
         calculate_u_next(next, curr, prev, N, &h, tau);
         double tn = tau * (n + 1);
-        max_error = compute_max_error(next, N, &h, &L, tn);
-        // printf("Layer %3d. Current max error: %.8e\n", n + 1, max_error);
+        max_layer_error = compute_max_error(next, N, &h, &L, tn);
+        // printf("Layer %3d. Current max error: %.8e\n", n + 1, max_layer_error);
+        if (max_layer_error > max_error) {
+            max_error = max_layer_error;
+        }
 
         // shift the grid
         double *tmp = prev;

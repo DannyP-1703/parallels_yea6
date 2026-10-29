@@ -1,6 +1,6 @@
 
 CC = gcc
-CFLAGS = -O3 -std=c17 -Wall -Wextra
+CFLAGS = -O3 -std=c11 -Wall -Wextra
 OMPFLAGS = -fopenmp
 LDLIBS = -lm
 

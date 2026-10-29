@@ -1,6 +1,8 @@
 bin/
-.vscode
+.vscode/
 *.pdf
 *.zip
 logs/
 connect_polus.sh
+*.tex
+plots/

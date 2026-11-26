@@ -3,6 +3,6 @@ bin/
 *.pdf
 *.zip
 logs/
-connect_polus.sh
+connect_*.sh
 *.tex
-plots/
+resources/

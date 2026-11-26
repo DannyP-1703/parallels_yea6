@@ -1,5 +1,6 @@
 
 CC = gcc
+MPICC = mpicc
 CFLAGS = -O3 -std=c11 -Wall -Wextra
 OMPFLAGS = -fopenmp
 LDLIBS = -lm
@@ -12,13 +13,18 @@ SEQ_TARGET = $(BIN_DIR)/sequential
 OMP_SRC = openmp.c
 OMP_TARGET = $(BIN_DIR)/openmp
 
-.PHONY: all clean sequential parallel
+MPI_SRC = mpi.c
+MPI_TARGET = $(BIN_DIR)/mpi
 
-all: sequential parallel
+.PHONY: all clean sequential omp mpi
+
+all: sequential omp mpi
 
 sequential: $(SEQ_TARGET)
 
-parallel: $(OMP_TARGET)
+omp: $(OMP_TARGET)
+
+mpi: $(MPI_TARGET)
 
 $(BIN_DIR):
 	mkdir -p $(BIN_DIR)
@@ -29,5 +35,9 @@ $(SEQ_TARGET): $(SEQ_SRC) | $(BIN_DIR)
 $(OMP_TARGET): $(OMP_SRC) | $(BIN_DIR)
 	$(CC) $(CFLAGS) $(OMPFLAGS) $< -o $@ $(LDLIBS)
 
+$(MPI_TARGET): $(MPI_SRC) | $(BIN_DIR)
+	module load mpi/mpich/4.3.0
+	$(MPICC) $(CFLAGS) $< -o $@ $(LDLIBS)
+
 clean:
-	rm -f $(SEQ_TARGET) $(OMP_TARGET)
+	rm -f $(SEQ_TARGET) $(OMP_TARGET) $(MPI_TARGET)

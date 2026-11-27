@@ -15,6 +15,8 @@ OMP_TARGET = $(BIN_DIR)/openmp
 
 MPI_SRC = mpi.c
 MPI_TARGET = $(BIN_DIR)/mpi
+MPI_MODULE = mpi/mpich/4.3.0
+MPI_MODULE = #mpi/openmpi-x86_64
 
 .PHONY: all clean sequential omp mpi
 
@@ -36,7 +38,7 @@ $(OMP_TARGET): $(OMP_SRC) | $(BIN_DIR)
 	$(CC) $(CFLAGS) $(OMPFLAGS) $< -o $@ $(LDLIBS)
 
 $(MPI_TARGET): $(MPI_SRC) | $(BIN_DIR)
-	module load mpi/mpich/4.3.0
+	bash -c "module load $(MPI_MODULE)";
 	$(MPICC) $(CFLAGS) $< -o $@ $(LDLIBS)
 
 clean:

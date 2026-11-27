@@ -184,7 +184,7 @@ static void calculate_u_next_face(double *next, const double *curr, const double
             }
 }
 
-/* Initialize u^0 locally. */
+/* Layer `u^0 = phi(x,y,z)` */
 static void calculate_u0(double *u, GridMeta *gm)
 {
     int nx = gm->local_N[0];

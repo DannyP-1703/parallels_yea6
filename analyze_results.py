@@ -76,6 +76,10 @@ def main() -> None:
         rf"^openmp_L{re.escape(L_value)}_threads_(?P<threads>\d+)\."
         rf"(?P<job>.+)\.out$"
     )
+    mpi_re = re.compile(
+        rf"^mpi_L{re.escape(L_value)}_procs_(?P<procs>\d+)\."
+        rf"(?P<job>.+)\.out$"
+    )
 
     # Results: config -> N -> list[(time, error)].
     # config is None for sequential, otherwise the OpenMP thread count.
@@ -86,13 +90,17 @@ def main() -> None:
     matched = 0
 
     for path in sorted(directory.glob("*.out")):
-        seq_match = seq_re.match(path.name)
-        omp_match = omp_re.match(path.name)
+        # seq_match = seq_re.match(path.name)
+        # omp_match = omp_re.match(path.name)
+        mpi_match = mpi_re.match(path.name)
 
-        if seq_match:
-            config: int | None = None
-        elif omp_match:
-            config = int(omp_match.group("threads"))
+        # if seq_match:
+            # config: int | None = None
+            # pass
+        # elif omp_match:
+        #     config = int(omp_match.group("threads"))
+        if mpi_match:
+            config = int(mpi_match.group("procs"))
         else:
             continue
 
@@ -110,7 +118,8 @@ def main() -> None:
     if matched == 0:
         parser.error(
             f"no matching seq_L{L_value}.*.out or "
-            f"openmp_L{L_value}_threads_*.out files in {directory}"
+            f"openmp_L{L_value}_threads_*.out files or "
+            f"mpi_L{L_value}_procs_*.out files in {directory}"
         )
     if problems:
         raise SystemExit("Could not process some logs:\n  " + "\n  ".join(problems))
@@ -130,7 +139,7 @@ def main() -> None:
     output: list[str] = []
     for n in (128, 256, 512):
         configs = results.get(n, {})
-        seq_rows = configs.get(None, [])
+        seq_rows = configs.get(None, []) or results.get(n, {}).get(1, [])
         if not seq_rows:
             output.append(f"% N={n}: no sequential baseline; table omitted.")
             output.append("")
@@ -196,7 +205,7 @@ def main() -> None:
 
     for n in (128, 256, 512):
         configs = results.get(n, {})
-        seq_rows = configs.get(None, [])
+        seq_rows = configs.get(None, []) or results.get(n, {}).get(1, [])
 
         if not seq_rows:
             print(f"Skipping N={n}: no sequential baseline.")
@@ -237,7 +246,7 @@ def main() -> None:
 
     if plotted:
         # Ideal linear speedup, stopped at 20 threads.
-        ideal_threads = [k for k in (1, 2, 4, 8, 12, 16, 20)]
+        ideal_threads = [k for k in (1, 4, 8, 12, 16, 20, 32, 48)]
         ax.plot(
             ideal_threads,
             ideal_threads,
@@ -260,14 +269,14 @@ def main() -> None:
         ax.set_xticklabels([str(k) for k in thread_ticks])
         ax.set_xlim(left=1, right=max(20, max_threads))
 
-        ax.set_xlabel("Количество нитей (логарифмическая шкала)")
+        ax.set_xlabel("Количество процессов (логарифмическая шкала)")
         ax.set_ylabel("Ускорение")
         ax.set_title(f"Ускорение (L={L_value})")
         ax.legend()
         ax.grid(True, which="both", linestyle=":", alpha=0.5)
 
         fig.tight_layout()
-        output_path = plot_dir / f"speedup_L{L_value}.png"
+        output_path = plot_dir / f"speedup_mpi_L{L_value}.png"
         fig.savefig(output_path, dpi=160)
         plt.close(fig)
 

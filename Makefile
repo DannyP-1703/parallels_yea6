@@ -15,18 +15,23 @@ OMP_TARGET = $(BIN_DIR)/openmp
 
 MPI_SRC = mpi.c
 MPI_TARGET = $(BIN_DIR)/mpi
-MPI_MODULE = mpi/mpich/4.3.0
-MPI_MODULE = #mpi/openmpi-x86_64
+# MPI_MODULE = mpi/mpich/4.3.0
+MPI_MODULE = mpi/openmpi-x86_64
 
-.PHONY: all clean sequential omp mpi
+HYBRID_TARGET = $(BIN_DIR)/hybrid
+HYBRID_SRC = hybrid.c
 
-all: sequential omp mpi
+.PHONY: all clean sequential omp mpi hybrid load_mpi_module
+
+all: sequential omp mpi hybrid
 
 sequential: $(SEQ_TARGET)
-
 omp: $(OMP_TARGET)
-
 mpi: $(MPI_TARGET)
+hybrid: $(HYBRID_TARGET)
+
+load_mpi_module:
+	module load $(MPI_MODULE)
 
 $(BIN_DIR):
 	mkdir -p $(BIN_DIR)
@@ -38,8 +43,10 @@ $(OMP_TARGET): $(OMP_SRC) | $(BIN_DIR)
 	$(CC) $(CFLAGS) $(OMPFLAGS) $< -o $@ $(LDLIBS)
 
 $(MPI_TARGET): $(MPI_SRC) | $(BIN_DIR)
-	bash -c "module load $(MPI_MODULE)";
-	$(MPICC) $(CFLAGS) $< -o $@ $(LDLIBS)
+	module load $(MPI_MODULE) && $(MPICC) $(CFLAGS) $< -o $@ $(LDLIBS)
+
+$(HYBRID_TARGET): $(HYBRID_SRC) | $(BIN_DIR)
+	module load $(MPI_MODULE) && $(MPICC) $(CFLAGS) $(OMPFLAGS) $< -o $@ $(LDLIBS)
 
 clean:
-	rm -f $(SEQ_TARGET) $(OMP_TARGET) $(MPI_TARGET)
+	rm -f $(SEQ_TARGET) $(OMP_TARGET) $(MPI_TARGET) $(HYBRID_TARGET)

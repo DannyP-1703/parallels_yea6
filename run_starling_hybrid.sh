@@ -3,9 +3,8 @@
 mkdir -p logs
 
 # MPI process counts to test
-processes=(1 2 4 8 16 24 32 48)
-
-threads=(1 2 4 8)
+processes=(1 2 4 6 8 12 16 24 48)
+threads=(1 2 4 6 8 12 16 24 48)
 
 # Grid sizes
 grids=(128 256 512)
@@ -24,7 +23,7 @@ for np in "${processes[@]}"; do
 #!/bin/bash
 #SBATCH --job-name=hybrid_L1_procs_${np}_threads_${nt}
 #SBATCH --partition=high
-#SBATCH --time=00:15:00
+#SBATCH --time=00:02:00
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=${np}
 #SBATCH --cpus-per-task=${nt}
@@ -60,7 +59,7 @@ for np in "${processes[@]}"; do
 #!/bin/bash
 #SBATCH --job-name=hybrid_Lpi_procs_${np}_threads_${nt}
 #SBATCH --partition=high
-#SBATCH --time=00:15:00
+#SBATCH --time=00:02:00
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=${np}
 #SBATCH --cpus-per-task=${nt}

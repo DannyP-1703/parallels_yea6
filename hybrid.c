@@ -196,8 +196,8 @@ static void calculate_u0(double *u, GridMeta *gm)
 
     #pragma omp parallel for collapse(2)
     for (int i = 1; i <= nx; ++i) {
-        double x = (gm->global_start_index[0] + i - 1) * gm->h.x;
         for (int j = 1; j <= ny; ++j) {
+            double x = (gm->global_start_index[0] + i - 1) * gm->h.x;
             double y = (gm->global_start_index[1] + j - 1) * gm->h.y;
             for (int k = 1; k <= nz; ++k) {
                 double z = (gm->global_start_index[2] + k - 1) * gm->h.z;
@@ -217,8 +217,8 @@ static double compute_local_max_error(const double *u, GridMeta *gm, double t)
 
     #pragma omp parallel for collapse(2) reduction(max:max_error)
     for (int i = 1; i <= nx; ++i) {
-        double x = (gm->global_start_index[0] + i - 1) * gm->h.x;
         for (int j = 1; j <= ny; ++j) {
+            double x = (gm->global_start_index[0] + i - 1) * gm->h.x;
             double y = (gm->global_start_index[1] + j - 1) * gm->h.y;
             for (int k = 1; k <= nz; ++k) {
                 double z = (gm->global_start_index[2] + k - 1) * gm->h.z;

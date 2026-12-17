@@ -17,7 +17,7 @@ MPI_SRC = mpi.c
 MPI_TARGET = $(BIN_DIR)/mpi
 
 
-MPI_MODULE_CANDIDATES = mpi/openmpi-x86_64 OpenMPI/4.0.0 mpi/mpich/4.3.0
+MPI_MODULE_CANDIDATES = mpi/openmpi-x86_64 SpectrumMPI mpi/mpich/4.3.0
 
 # Pick the first available module unless mpicc is already in PATH.
 # Override with: make MPI_MODULE=mpi/mpich/4.3.0
@@ -26,7 +26,7 @@ MPI_MODULE ?= $(shell \
 		:; \
 	else \
 		for m in $(MPI_MODULE_CANDIDATES); do \
-			if module is-avail "$$m" >/dev/null 2>&1; then \
+			if module -t avail "$$m" 2>/dev/null | grep -qxF "$$m"; then \
 				echo "$$m"; break; \
 			fi; \
 		done; \

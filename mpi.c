@@ -99,7 +99,7 @@ static void free_halos_types(HaloTypes *halos)
     }
 }
 
-static void exchange_start(double *u, GridMeta *gm, HaloTypes *halos, MPI_Request req[6])
+static void exchange_start(double *u, GridMeta *gm, HaloTypes *halos, MPI_Request req[12])
 {
     for (int axis = 0; axis < 3; ++axis) {
         int rank_low  = gm->neighbours_ranks[axis][0];
@@ -108,17 +108,23 @@ static void exchange_start(double *u, GridMeta *gm, HaloTypes *halos, MPI_Reques
         int tag_low  = 100 + axis * 2;
         int tag_high = tag_low + 1;
 
-        int offset = axis * 2;
+        int offset = axis * 4;
 
-        MPI_Isendrecv(
-            u, 1, halos->send[axis][0], rank_low, tag_low,
+        MPI_Irecv(
             u, 1, halos->recv[axis][1], rank_high, tag_low,
             gm->comm, &req[offset + 0]
         );
-        MPI_Isendrecv(
-            u, 1, halos->send[axis][1], rank_high, tag_high,
+        MPI_Irecv(
             u, 1, halos->recv[axis][0], rank_low, tag_high,
+            gm->comm, &req[offset + 2]
+        );
+        MPI_Isend(
+            u, 1, halos->send[axis][0], rank_low, tag_low,
             gm->comm, &req[offset + 1]
+        );
+        MPI_Isend(
+            u, 1, halos->send[axis][1], rank_high, tag_high,
+            gm->comm, &req[offset + 3]
         );
     }
 }
@@ -344,10 +350,10 @@ int main(int argc, char **argv)
 
     calculate_u0(prev, &grid);
 
-    MPI_Request req[6];
+    MPI_Request req[12];
     exchange_start(prev, &grid, &halos, req);
     calculate_u_next_interior(curr, prev, prev, &grid, tau, 1);
-    MPI_Waitall(6, req, MPI_STATUSES_IGNORE);
+    MPI_Waitall(12, req, MPI_STATUSES_IGNORE);
     calculate_u_next_face(curr, prev, prev, &grid, tau, 1);
 
     double local_max_layer_error = compute_local_max_error(curr, &grid, tau);
@@ -356,7 +362,7 @@ int main(int argc, char **argv)
     for (int n = 1; n < K; ++n) {
         exchange_start(curr, &grid, &halos, req);
         calculate_u_next_interior(next, curr, prev, &grid, tau, 0);
-        MPI_Waitall(6, req, MPI_STATUSES_IGNORE);
+        MPI_Waitall(12, req, MPI_STATUSES_IGNORE);
         calculate_u_next_face(next, curr, prev, &grid, tau, 0);
 
         double tn = tau * (n + 1);

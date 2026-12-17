@@ -1,8 +1,8 @@
 bin/
 .vscode/
 *.pdf
+*.png
 *.zip
 logs/
 connect_*.sh
-*.tex
 resources/

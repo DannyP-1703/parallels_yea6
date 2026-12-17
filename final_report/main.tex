@@ -1,0 +1,313 @@
+\documentclass[a4paper,12pt,titlepage,final]{article}
+% при подготовке финальной версии отчёта смените опцию draft на final
+
+\usepackage[T1,T2A]{fontenc}     % форматы шрифтов
+\usepackage[utf8x]{inputenc}     % кодировка символов, используемая в данном файле
+\usepackage[russian]{babel}      % пакет русификации
+%\usepackage{tikz}                % для создания иллюстраций
+%\usepackage{pgfplots}            % для вывода графиков функций
+\usepackage{geometry}		     % для настройки размера полей
+\usepackage{indentfirst}         % для отступа в первом абзаце секции
+\usepackage{amsmath}
+\usepackage{physics}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{wrapfig}
+\graphicspath{ {./img} }
+\usepackage[rightcaption]{sidecap}
+\usepackage{listings}
+
+\lstset{
+basicstyle=\small\ttfamily,
+columns=flexible,
+breaklines=true
+}
+
+
+
+% выбираем размер листа А4, все поля ставим по 3см
+\geometry{a4paper,left=30mm,top=30mm,bottom=30mm,right=30mm}
+
+% добавляем точку после номера раздела
+%\renewcommand{\thesubsection}{\arabic{section}.\arabic{subsection}.}
+%\renewcommand{\thesection}{\arabic{section}.}
+
+
+%\usepgfplotslibrary{fillbetween} % для изображения областей на графиках
+
+\newcommand{\university}{Московский государственный университет \\имени М.~В.~Ломоносова\\
+	Факультет вычислительной математики и кибернетики}
+	
+\begin{document}
+% Титульный лист
+\begin{titlepage}
+    \begin{center}
+	{\small \sc \university}
+	\vfill
+	{\Large \sc Отчет по заданию по курсу <<Суперкомпьютерное моделирование и технологии>>}\\
+	~\\
+	{\large \bf <<Решение трехмерного гиперболического уравнения с использованием OpenMP, MPI, CUDA>>}\\ 
+	~\\
+	{\large \bf Задача 2, вариант 3}
+    \end{center}
+    \begin{flushright}
+	\vfill {Выполнил:\\
+	студент 627 группы\\
+	Панов~Данила}
+    \end{flushright}
+    \begin{center}
+	\vfill
+	{\small Москва\\ \the\year{}}
+    \end{center}
+\end{titlepage}
+
+% Автоматически генерируем оглавление на отдельной странице
+%\tableofcontents
+\newpage
+
+\section{Постановка задачи}
+
+Требуется численно решить трёхмерное волновое уравнение в области
+\[
+\Omega = [0,L_x]\times[0,L_y]\times[0,L_z],
+\qquad t\in(0,T]:
+\]
+\[
+\frac{\partial^2 u}{\partial t^2}
+=
+\Delta u.
+\]
+
+Начальные условия задаются функциями
+\[
+u(x,y,z,0)=\varphi(x,y,z),
+\qquad
+\frac{\partial u}{\partial t}(x,y,z,0)=0,
+\]
+где для варианта 3
+\[
+\begin{aligned}
+\varphi(x,y,z)
+={}&\sin\frac{\pi x}{L_x}
+\sin\frac{2\pi y}{L_y}
+\sin\frac{3\pi z}{L_z}.
+\end{aligned}
+\]
+
+Точное аналитическое решение имеет вид
+\[
+\begin{aligned}
+u(x,y,z,t)
+={}&\sin\frac{\pi x}{L_x}
+\sin\frac{2\pi y}{L_y}
+\sin\frac{3\pi z}{L_z}
+\cos(a_t t),
+\\
+a_t={}&\pi\sqrt{
+\frac{1}{L_x^2}
++\frac{4}{L_y^2}
++\frac{9}{L_z^2}
+}.
+\end{aligned}
+\]
+
+На границах области задаются однородные условия по координатам \(x\) и \(z\):
+\[
+\begin{aligned}
+u(0,y,z,t)&=u(L_x,y,z,t)=0,\\
+u(x,y,0,t)&=u(x,y,L_z,t)=0,
+\end{aligned}
+\]
+а по координате \(y\) — периодические условия:
+\[
+\begin{aligned}
+u(x,0,z,t)&=u(x,L_y,z,t),\\
+\frac{\partial u}{\partial y}(x,0,z,t)
+&=\frac{\partial u}{\partial y}(x,L_y,z,t).
+\end{aligned}
+\]
+
+\section{Численный метод решения задачи}
+
+Вводится равномерная пространственная сетка
+\[
+x_i=ih_x,\quad y_j=jh_y,\quad z_k=kh_z,
+\qquad i,j,k=0,\ldots,N,
+\]
+где
+\[
+h_x=\frac{L_x}{N},\qquad
+h_y=\frac{L_y}{N},\qquad
+h_z=\frac{L_z}{N},
+\]
+и временная сетка \(t_n=n\tau\), \(n=0,\ldots,K\), где
+\(\tau=T/K\).
+
+Основная формула расчёта:
+\begin{equation}
+\label{eq:u_n}
+\boxed{
+u^{n+1}_{ijk}
+=
+2u^n_{ijk}-u^{n-1}_{ijk}
++\tau^2\Delta_h u^n_{ijk}
+}
+\end{equation}
+для внутренних узлов сетки и \(n=1,\ldots,K-1\), где
+\[
+\begin{aligned}
+\Delta_h u^n_{ijk}
+={}&\frac{u^n_{i+1,j,k}-2u^n_{ijk}
++u^n_{i-1,j,k}}{h_x^2}\\
+&+\frac{u^n_{i,j+1,k}-2u^n_{ijk}
++u^n_{i,j-1,k}}{h_y^2}\\
+&+\frac{u^n_{i,j,k+1}-2u^n_{ijk}
++u^n_{i,j,k-1}}{h_z^2}.
+\end{aligned}
+\]
+
+Нулевой и первый временные слои вычисляются из начальных условий:
+\begin{equation}
+\label{eq:u_0}
+u^0_{ijk}=\varphi(x_i,y_j,z_k),
+\end{equation}
+\begin{equation}
+\label{eq:u_1}
+u^1_{ijk}
+=
+u^0_{ijk}
++\frac{\tau^2}{2}\Delta_h\varphi(x_i,y_j,z_k)
+.
+\end{equation}
+
+Из граничных условий по \(x\) и \(z\):
+\begin{equation}
+\label{eq:x_z}
+u^n_{0jk}=u^n_{Njk}=0,\qquad
+u^n_{ij0}=u^n_{ijN}=0.
+\end{equation}
+
+Из периодичности по \(y\):
+\begin{equation}
+\label{eq:y}
+u^n_{iNk}=u^n_{i0k},\qquad
+u^n_{i(N+1)k}=u^n_{i1k}.
+\end{equation}
+Последнее равенство позволяет считать значения на грани $u^n_{iNk}$ в основном цикле по основной формуле расчёта.
+
+После вычисления каждого временного слоя определяется максимальная
+абсолютная погрешность на сетке:
+\[
+\delta_n=
+\max_{i,j,k}
+\left|
+u^n_{ijk}-u(x_i,y_j,z_k,t_n)
+\right|.
+\]
+
+Для устойчивости численного метода должен выполняться критерий Куранта — Фридрихса — Леви, в частности, для данного уравнения:
+\[
+\tau^2 (\frac{1}{h_x^2} + \frac{1}{h_y^2} + \frac{1}{h_z^2}) \leq 1,
+\]
+что проверяется в программе.
+
+\section{Программная реализация}
+
+Выполнено на языке C.
+
+Программа принимает в качестве параметров значения $N=128$, $L_x=\pi$ $L_y=\pi$, $L_z=\pi$, $K=20$, $T=0.01$, после знака равно указаны значения по умолчанию.
+
+\subsection{Последовательная версия}
+
+Значения трёх временных слоёв хранятся в одномерных массивах, функция \texttt{index3} возвращает позицию в этом массиве по индексам узла.
+
+Определеная вспомогательная структура \texttt{Vec3}, хранящая трёхмерный вектор. Функция \texttt{analytical} считает значение аналитического решения.
+
+Функция \texttt{laplacian} считает дискретный Лапласиан функции в узле сетки.
+
+Функции \texttt{calculate\_u0}, \texttt{calculate\_u1}, \texttt{calculate\_u\_next} реализуют расчёт сетки согласно выражениям (\ref{eq:u_0}), (\ref{eq:u_1}) и (\ref{eq:u_n}), соответственно. В них вызывается \texttt{apply\_boundary\_conditions}, которая применяет граничное условие~(\ref{eq:y}). Условие~(\ref{eq:x_z}) неявно выполнено всегда благодаря изначальному занулению массивов.
+
+% Функция \texttt{compute\_max\_error} считает максимальную ошибку на текущем временном слое.
+
+\subsection{OpenMP версия}
+
+В функции \texttt{calculate\_u0}, \texttt{calculate\_u1}, \texttt{calculate\_u\_next} была добавлена директива \verb|#pragma omp parallel for collapse(2)|.
+
+В функцию \texttt{apply\_boundary\_conditions} была добавлена директива 
+\begin{verbatim}
+#pragma omp parallel for
+\end{verbatim}
+
+В функцию \texttt{compute\_max\_error} была добавлена директива 
+\begin{verbatim}
+#pragma omp parallel for collapse(2) reduction(max:max_error)
+\end{verbatim}
+
+\subsection{MPI версия}
+
+Данная версия программы реализует блочное разбиение расчетной области.
+С помощью функции \texttt{MPI\_Dims\_create} вычисляются размерности трехмерной сетка процессов, \texttt{MPI\_Cart\_create} эта сетка создается. Процессы получают свои координаты в сетке с помощью функции \texttt{MPI\_Cart\_coords} и узнают ранги соседних процессов с помощью \texttt{MPI\_Cart\_shift}. 
+
+Каждый из процессов хранит и вычисляет свою часть исходного массива (расчетной области), которая при этом не содержит глобальные граничные узлы. Массивы окружены теневыми узлами толщиной $1$ (т.е. $+2$ к размеру каждого измерения). Размер и сдвиг относительно исходного массива сбалансированно вычисляется функцией \texttt{grid\_partition}. Все метаданные сетки процессов и расчетной области записываются в \texttt{GridMeta}.
+
+Вычисление 1-го и последующих временных слоев реализовано с помощью функций \texttt{exchange\_start}, \texttt{calculate\_u\_next\_interior}, \texttt{calculate\_u\_next\_face} следующим образом. Процессы инициируют асинхронный обмен гранями и теневыми узлами (\texttt{MPI\_Isendrecv}), затем происходит вычисление внутренних узлов, затем синхронизация (\texttt{MPI\_Waitall}), и, наконец, расчет граничных узлов. Пересылка данных на гранях управляется автоматически благодаря созданию MPI-типов~--- подмассивов для каждой из граничных и теневых граней (\texttt{MPI\_Type\_create\_subarray}, \texttt{MPI\_Type\_commit}).
+
+Абсолютная максимальная ошибка вычисляется каждым процессом локально и после окончания вычислений редуцируется \texttt{MPI\_Reduce}. Аналогичным образом вычисляется длительность исполнения программы.
+
+\section{Расчёты}
+
+Были рассчитаны сетки размеров $N=128;256;512$ при шаге по времени $K=20$ ($\tau=0.0005$) для областей $L=1;\pi$. Каждая конфигурация была посчитана $3$ раза, время выполнения было усреднено.
+
+Результаты занесены в таблицы, а также построены графики зависимоти ускорения от количества используемых нитей.
+
+\subsection{OpenMP версия}
+
+\include{omp_L1}
+
+\include{omp_Lpi}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{speedup_omp_L1.png}
+    \caption{Зависимость ускорения от числа нитей ($L=1$).}
+    \label{fig:speedup_l1}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{speedup_omp_Lpi.png}
+    \caption{Зависимость ускорения от числа нитей ($L=\pi$).}
+    \label{fig:speedup_lpi}
+\end{figure}
+
+\subsection{MPI версия}
+
+\include{mpi_L1}
+
+\include{mpi_Lpi}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{speedup_mpi_L1.png}
+    \caption{Зависимость ускорения от числа процессов ($L=1$).}
+    \label{fig:speedup_l1}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{speedup_mpi_Lpi.png}
+    \caption{Зависимость ускорения от числа процессов ($L=\pi$).}
+    \label{fig:speedup_lpi}
+\end{figure}
+
+\subsection{Гибридная MPI/OpenMP версия}
+
+\include{hybrid}
+
+\subsection{Гибридная MPI/CUDA версия}
+
+\subsection{Сравнение параллельных реализаций}
+
+\end{document}
+
+

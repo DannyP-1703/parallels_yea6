@@ -90,6 +90,14 @@ STAGE_COLORS = (
     "tab:purple",
 )
 
+# Sequential times for the larger grids that were not measured directly.
+SEQUENTIAL_ESTIMATES = {
+    ("1", 768): 1558.697,
+    ("1", 960): 3476.331,
+    ("pi", 768): 1564.644,
+    ("pi", 960): 3489.595,
+}
+
 BREAKDOWN_LINE_RE = re.compile(
     r"^\s*(?P<name>[^\n:]+?)\s*:\s*(?P<value>[0-9.eE+-]+)\s*s\s*$",
     re.M,
@@ -275,6 +283,12 @@ def latex_summary_table(
         for n in ns
         if (L, n) in seq_times
     }
+    seq_estimated: set[int] = set()
+    for n in ns:
+        if n not in seq_mean and (L, n) in SEQUENTIAL_ESTIMATES:
+            seq_mean[n] = SEQUENTIAL_ESTIMATES[(L, n)]
+            seq_estimated.add(n)
+
     cuda_mean = {
         (n, g): statistics.fmean(
             cuda_times[(L, g, n)]
@@ -290,7 +304,8 @@ def latex_summary_table(
         r"\scriptsize",
         r"\setlength{\tabcolsep}{4pt}",
         r"\renewcommand{\arraystretch}{0.9}",
-        rf"\caption{{Результаты MPI/CUDA-версии ($L={latex_L(L)}$).}}",
+        rf"\caption{{Результаты MPI/CUDA-версии ($L={latex_L(L)}$; "
+        rf"курсивом~--- оценки последовательной версии).}}",
         rf"\label{{tab:cuda_summary_L{L}}}",
         r"\vspace{2mm}",
         r"\begin{tabular}{r l r r c}",
@@ -303,8 +318,11 @@ def latex_summary_table(
         seq_t = seq_mean.get(n)
         err = fmt_error(next(iter(errors.get((L, n), {"---"}))))
         seq_s = "1.000" if seq_t is not None else "---"
+        seq_time_cell = fmt_seq_time(seq_t)
+        if n in seq_estimated:
+            seq_time_cell = rf"\textit{{{seq_time_cell}}}"
         lines.append(
-            f"{n} & Последовательно & {fmt_seq_time(seq_t)} & {seq_s} & {err} \\\\"
+            f"{n} & Последовательно & {seq_time_cell} & {seq_s} & {err} \\\\"
         )
         for g in gpus_values:
             avg_t = cuda_mean.get((n, g))

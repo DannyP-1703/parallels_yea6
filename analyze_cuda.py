@@ -304,8 +304,7 @@ def latex_summary_table(
         r"\scriptsize",
         r"\setlength{\tabcolsep}{4pt}",
         r"\renewcommand{\arraystretch}{0.9}",
-        rf"\caption{{Результаты MPI/CUDA-версии ($L={latex_L(L)}$; "
-        rf"курсивом~--- оценки последовательной версии).}}",
+        rf"\caption{{Результаты MPI/CUDA-версии ($L={latex_L(L)}$).}}",
         rf"\label{{tab:cuda_summary_L{L}}}",
         r"\vspace{2mm}",
         r"\begin{tabular}{r l r r c}",
@@ -568,6 +567,67 @@ def figure_tex(L: str, png_name: str) -> str:
     ])
 
 
+def plot_time_vs_n(
+    L: str,
+    cuda_times: dict[tuple[str, int, int], list[float]],
+    out_path: Path,
+) -> None:
+    ns = sorted({n for ll, _, n in cuda_times if ll == L})
+    gpus_values = sorted({g for ll, g, _ in cuda_times if ll == L})
+    styles = {
+        1: ("tab:blue", "o", "1 карта"),
+        2: ("tab:orange", "s", "2 карты"),
+    }
+
+    fig, ax = plt.subplots(figsize=(8, 5.5))
+    for g in gpus_values:
+        xs = []
+        ys = []
+        for n in ns:
+            values = cuda_times.get((L, g, n))
+            if values:
+                xs.append(n)
+                ys.append(statistics.fmean(values))
+        color, marker, label = styles.get(g, ("tab:green", "^", f"{g} карт"))
+        ax.plot(
+            xs,
+            ys,
+            marker=marker,
+            color=color,
+            linewidth=1.8,
+            markersize=6,
+            label=label,
+        )
+
+    ax.set_yscale("log")
+    ax.set_xticks(ns)
+    ax.set_xticklabels([str(n) for n in ns])
+    ax.set_xlabel("Размер сетки $N$")
+    ax.set_ylabel("Время, с (логарифмическая шкала)")
+    ax.set_title(
+        f"Зависимость времени MPI/CUDA-версии от $N$ ($L={latex_L(L)}$)"
+    )
+    ax.grid(True, which="both", linestyle=":", alpha=0.5)
+    ax.set_axisbelow(True)
+    ax.legend(fontsize=9, frameon=True)
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=160, bbox_inches="tight")
+    plt.close(fig)
+
+
+def time_figure_tex(L: str, png_name: str) -> str:
+    return "\n".join([
+        r"\begin{figure}[!ht]",
+        r"\centering",
+        rf"\includegraphics[width=0.8\linewidth]{{{png_name}}}",
+        rf"\caption{{Зависимость времени MPI/CUDA-версии от размера сетки $N$ ($L={latex_L(L)}$).}}",
+        rf"\label{{fig:cuda_time_L{L}}}",
+        r"\end{figure}",
+        "",
+    ])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
@@ -632,12 +692,16 @@ def main() -> None:
     plot_breakdown(
         args.breakdown_L, cuda_times, cuda_breakdown, plot_path
     )
+    time_plot_path = args.plot_dir / f"cuda_time_L{L_suffix}.png"
+    plot_time_vs_n(args.breakdown_L, cuda_times, time_plot_path)
 
     args.tex_output.parent.mkdir(parents=True, exist_ok=True)
     args.tex_output.write_text(
         "\n".join(tables)
         + "\n"
         + figure_tex(args.breakdown_L, plot_path.name)
+        + "\n"
+        + time_figure_tex(args.breakdown_L, time_plot_path.name)
     )
 
     print("Соответствие этапов на графике строкам лога:")
@@ -646,6 +710,7 @@ def main() -> None:
     print()
     print(f"Таблицы записаны в {args.tex_output}")
     print(f"График записан в {plot_path}")
+    print(f"График времени записан в {time_plot_path}")
 
 
 if __name__ == "__main__":

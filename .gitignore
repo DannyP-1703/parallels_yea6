@@ -6,3 +6,4 @@ bin/
 logs/
 connect_*.sh
 resources/
+/**/__pycache__/

@@ -79,12 +79,9 @@ __device__ __forceinline__ double laplacian_dev(const double *__restrict__ u,
                                                 int ny2, int nz2,
                                                 double axx, double ayy, double azz)
 {
-    return axx * (u[didx3(i - 1, j, k, ny2, nz2)] - 2.0 * center +
-                  u[didx3(i + 1, j, k, ny2, nz2)])
-         + ayy * (u[didx3(i, j - 1, k, ny2, nz2)] - 2.0 * center +
-                  u[didx3(i, j + 1, k, ny2, nz2)])
-         + azz * (u[didx3(i, j, k - 1, ny2, nz2)] - 2.0 * center +
-                  u[didx3(i, j, k + 1, ny2, nz2)]);
+    return axx * (u[didx3(i - 1, j, k, ny2, nz2)] - 2.0 * center + u[didx3(i + 1, j, k, ny2, nz2)])
+         + ayy * (u[didx3(i, j - 1, k, ny2, nz2)] - 2.0 * center + u[didx3(i, j + 1, k, ny2, nz2)])
+         + azz * (u[didx3(i, j, k - 1, ny2, nz2)] - 2.0 * center + u[didx3(i, j, k + 1, ny2, nz2)]);
 }
 
 // Maximum of non-negative doubles in global memory using atomicCAS.
@@ -116,8 +113,7 @@ __global__ void init_u0_kernel(double *__restrict__ u,
     const long long total = (long long)nx * ny * nz;
     const long long stride = (long long)gridDim.x * blockDim.x;
 
-    for (long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
-         t < total; t += stride) {
+    for (long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x; t < total; t += stride) {
         int k = (int)(t % nz);
         long long r = t / nz;
         int j = (int)(r % ny);
@@ -186,8 +182,7 @@ __global__ void step_plane_kernel(const double *__restrict__ curr,
     const long long total = (long long)d1 * d2;
     const long long stride = (long long)gridDim.x * blockDim.x;
 
-    for (long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
-         t < total; t += stride) {
+    for (long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x; t < total; t += stride) {
         int a = (int)(t / d2);
         int b = (int)(t % d2);
         int i, j, k;
@@ -210,8 +205,7 @@ __global__ void step_plane_kernel(const double *__restrict__ curr,
         double center = curr[c];
         double lap = laplacian_dev(curr, center, i, j, k, ny2, nz2, axx, ayy, azz);
 
-        next[c] = first_layer ? (center + 0.5 * tau2 * lap)
-                              : (2.0 * center - prev[c] + tau2 * lap);
+        next[c] = first_layer ? (center + 0.5 * tau2 * lap) : (2.0 * center - prev[c] + tau2 * lap);
     }
 }
 
@@ -322,8 +316,7 @@ __global__ void error_kernel(const double *__restrict__ u,
 
     double local_max = 0.0;
 
-    for (long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
-         t < total; t += stride) {
+    for (long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x; t < total; t += stride) {
         int k = (int)(t % nz);
         long long r = t / nz;
         int j = (int)(r % ny);
@@ -443,8 +436,7 @@ static void exchange_start(GpuBuffers *gb, GridMeta *gm, double *d_u,
     cudaEventRecord(events[base + 0], stream);
 
     for (int axis = 0; axis < 3; ++axis) {
-        if (gm->neighbours_ranks[axis][0] == MPI_PROC_NULL &&
-            gm->neighbours_ranks[axis][1] == MPI_PROC_NULL)
+        if (gm->neighbours_ranks[axis][0] == MPI_PROC_NULL && gm->neighbours_ranks[axis][1] == MPI_PROC_NULL)
             continue;
 
         int blocks = blocks_for(2LL * gb->face_size[axis]);
@@ -455,8 +447,7 @@ static void exchange_start(GpuBuffers *gb, GridMeta *gm, double *d_u,
     cudaEventRecord(events[base + 1], stream);
 
     for (int axis = 0; axis < 3; ++axis) {
-        if (gm->neighbours_ranks[axis][0] == MPI_PROC_NULL &&
-            gm->neighbours_ranks[axis][1] == MPI_PROC_NULL)
+        if (gm->neighbours_ranks[axis][0] == MPI_PROC_NULL && gm->neighbours_ranks[axis][1] == MPI_PROC_NULL)
             continue;
 
         size_t bytes = (size_t)2 * (size_t)gb->face_size[axis] * sizeof(double);
@@ -478,14 +469,10 @@ static void exchange_start(GpuBuffers *gb, GridMeta *gm, double *d_u,
         int face = gb->face_size[axis];
         int offset = axis * 4;
 
-        MPI_Irecv(gb->h_recv[axis] + face, face, MPI_DOUBLE, rank_high, tag_low,
-                  gm->comm, &gb->req[offset + 0]);
-        MPI_Irecv(gb->h_recv[axis], face, MPI_DOUBLE, rank_low, tag_high,
-                  gm->comm, &gb->req[offset + 2]);
-        MPI_Isend(gb->h_send[axis], face, MPI_DOUBLE, rank_low, tag_low,
-                  gm->comm, &gb->req[offset + 1]);
-        MPI_Isend(gb->h_send[axis] + face, face, MPI_DOUBLE, rank_high, tag_high,
-                  gm->comm, &gb->req[offset + 3]);
+        MPI_Irecv(gb->h_recv[axis] + face, face, MPI_DOUBLE, rank_high, tag_low, gm->comm, &gb->req[offset + 0]);
+        MPI_Irecv(gb->h_recv[axis], face, MPI_DOUBLE, rank_low, tag_high, gm->comm, &gb->req[offset + 2]);
+        MPI_Isend(gb->h_send[axis], face, MPI_DOUBLE, rank_low, tag_low, gm->comm, &gb->req[offset + 1]);
+        MPI_Isend(gb->h_send[axis] + face, face, MPI_DOUBLE, rank_high, tag_high, gm->comm, &gb->req[offset + 3]);
     }
 }
 
@@ -504,8 +491,7 @@ static double exchange_finish(GpuBuffers *gb, GridMeta *gm, double *d_u,
     cudaEventRecord(events[base + 4], stream);
 
     for (int axis = 0; axis < 3; ++axis) {
-        if (gm->neighbours_ranks[axis][0] == MPI_PROC_NULL &&
-            gm->neighbours_ranks[axis][1] == MPI_PROC_NULL)
+        if (gm->neighbours_ranks[axis][0] == MPI_PROC_NULL && gm->neighbours_ranks[axis][1] == MPI_PROC_NULL)
             continue;
 
         size_t bytes = (size_t)2 * (size_t)gb->face_size[axis] * sizeof(double);
@@ -608,8 +594,7 @@ static double compute_layer_error(GpuBuffers *gb, GridMeta *gm,
 
     cudaEventRecord(events[base + 7], stream);
 
-    CUDA_CHECK(cudaMemcpyAsync(gb->h_max_error, gb->d_max_error, sizeof(double),
-                               cudaMemcpyDeviceToHost, stream));
+    CUDA_CHECK(cudaMemcpyAsync(gb->h_max_error, gb->d_max_error, sizeof(double), cudaMemcpyDeviceToHost, stream));
     cudaEventRecord(events[base + 8], stream);
 
     /* The host value is needed for the reduction, so wait here. */

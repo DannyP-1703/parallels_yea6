@@ -172,7 +172,7 @@ def plot_speedup(
     mpi_mean: dict[tuple[str, int, int], float],
     out_path: Path,
 ) -> None:
-    fig, ax = plt.subplots(figsize=(8, 5))
+    fig, ax = plt.subplots(figsize=(6, 4.5))
     all_procs: set[int] = set()
 
     for n in N_VALUES:
@@ -215,6 +215,64 @@ def plot_speedup(
     ax.set_xlabel("Количество процессов (логарифмическая шкала)")
     ax.set_ylabel("Ускорение")
     ax.set_title(rf"Ускорение MPI-версии ($L={latex_L(L)}$)")
+    ax.grid(True, which="both", linestyle=":", alpha=0.5)
+    ax.legend()
+
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=160)
+    plt.close(fig)
+
+
+def plot_efficiency(
+    L: str,
+    seq_mean: dict[int, float],
+    mpi_mean: dict[tuple[str, int, int], float],
+    out_path: Path,
+) -> None:
+    fig, ax = plt.subplots(figsize=(6, 4.5))
+    all_procs: set[int] = set()
+
+    for n in N_VALUES:
+        procs_values = sorted(
+            procs
+            for l, procs, nn in mpi_mean
+            if l == L and nn == n
+        )
+        if not procs_values:
+            continue
+        efficiencies = [
+            seq_mean[n] / mpi_mean[(L, procs, n)] / procs
+            for procs in procs_values
+        ]
+        ax.plot(
+            procs_values,
+            efficiencies,
+            marker="o",
+            linewidth=1.8,
+            label=f"N={n}",
+        )
+        all_procs.update(procs_values)
+
+    if all_procs:
+        ideal_procs = sorted(all_procs)
+        ax.axhline(
+            1.0,
+            linestyle="--",
+            color="black",
+            linewidth=1.5,
+            label="Идеальная эффективность ($E=1$)",
+        )
+        ax.set_xscale("log", base=2)
+        ax.set_xticks(ideal_procs)
+        ax.set_xticklabels([str(k) for k in ideal_procs])
+        ax.minorticks_off()
+        ax.set_xlim(left=min(ideal_procs) * 0.9, right=max(ideal_procs) * 1.1)
+
+    ax.set_ylim(0.0, 1.05)
+    ax.set_xlabel("Количество процессов (логарифмическая шкала)")
+    ax.set_ylabel("Эффективность")
+    ax.set_title(rf"Эффективность MPI-версии ($L={latex_L(L)}$)")
     ax.grid(True, which="both", linestyle=":", alpha=0.5)
     ax.legend()
 
@@ -293,6 +351,10 @@ def main() -> None:
         plot_path = args.plot_dir / f"speedup_mpi_L{L}.png"
         plot_speedup(L, seq_by_n, mpi_mean, plot_path)
         print(f"График записан в {plot_path}")
+
+        efficiency_path = args.plot_dir / f"efficiency_mpi_L{L}.png"
+        plot_efficiency(L, seq_by_n, mpi_mean, efficiency_path)
+        print(f"График эффективности записан в {efficiency_path}")
 
 
 if __name__ == "__main__":

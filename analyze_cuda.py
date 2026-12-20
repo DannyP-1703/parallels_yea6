@@ -316,12 +316,13 @@ def latex_summary_table(
     for n in ns:
         seq_t = seq_mean.get(n)
         err = fmt_error(next(iter(errors.get((L, n), {"---"}))))
+        seq_err = "---" if n in seq_estimated else err
         seq_s = "1.000" if seq_t is not None else "---"
         seq_time_cell = fmt_seq_time(seq_t)
         if n in seq_estimated:
             seq_time_cell = rf"\textit{{{seq_time_cell}}}"
         lines.append(
-            f"{n} & Последовательно & {seq_time_cell} & {seq_s} & {err} \\\\"
+            f"{n} & Последовательно & {seq_time_cell} & {seq_s} & {seq_err} \\\\"
         )
         for g in gpus_values:
             avg_t = cuda_mean.get((n, g))
@@ -330,10 +331,11 @@ def latex_summary_table(
                 if seq_t is not None and avg_t is not None and avg_t > 0
                 else None
             )
+            err_cell = err if avg_t is not None else "---"
             config = "1 карта" if g == 1 else f"{g} карты"
             lines.append(
                 f" & {config} & {fmt_time(avg_t)} & "
-                f"{fmt_speedup(speedup)} & {err} \\\\"
+                f"{fmt_speedup(speedup)} & {err_cell} \\\\"
             )
         lines.append(r"\hline")
 
@@ -699,9 +701,9 @@ def main() -> None:
     args.tex_output.write_text(
         "\n".join(tables)
         + "\n"
-        + figure_tex(args.breakdown_L, plot_path.name)
-        + "\n"
         + time_figure_tex(args.breakdown_L, time_plot_path.name)
+        + "\n"
+        + figure_tex(args.breakdown_L, plot_path.name)
     )
 
     print("Соответствие этапов на графике строкам лога:")

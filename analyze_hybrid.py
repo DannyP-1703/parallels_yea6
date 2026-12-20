@@ -211,13 +211,15 @@ def latex_workers_table(
 
 
 def plot_workers_comparison(
-    hybrid_mean: dict[tuple[int, int, int], float],
-    speedup: dict[tuple[int, int, int], float],
+    values: dict[tuple[int, int, int], float],
     out_path: Path,
+    *,
+    ylabel: str,
+    title: str,
 ) -> None:
     n = WORKERS_COMPARISON_N
     groups: dict[int, list[tuple[int, int]]] = defaultdict(list)
-    for nn, np, nt in hybrid_mean:
+    for nn, np, nt in values:
         if nn == n:
             groups[np * nt].append((np, nt))
 
@@ -225,7 +227,7 @@ def plot_workers_comparison(
     cmap = plt.get_cmap("tab10")
     colors = {nt: cmap(i % 10) for i, nt in enumerate(all_nts)}
 
-    fig, ax = plt.subplots(figsize=(14, 6.5))
+    fig, ax = plt.subplots(figsize=(8, 5))
     x_positions: list[float] = []
     x_labels: list[str] = []
     bar_values: list[float] = []
@@ -239,7 +241,7 @@ def plot_workers_comparison(
         for np, nt in configs:
             x_positions.append(x)
             x_labels.append(f"{np}×{nt}")
-            bar_values.append(speedup[(n, np, nt)])
+            bar_values.append(values[(n, np, nt)])
             bar_colors.append(colors[nt])
             x += 1.0
         group_centers.append(((start + x - 1.0) / 2.0, k))
@@ -248,12 +250,9 @@ def plot_workers_comparison(
     ax.bar(x_positions, bar_values, color=bar_colors, width=0.82, edgecolor="black", linewidth=0.3)
     ax.set_xticks(x_positions)
     ax.set_xticklabels(x_labels, rotation=45, ha="right", fontsize=7)
-    ax.set_ylabel("Ускорение $S$")
+    ax.set_ylabel(ylabel)
     ax.set_xlabel("Конфигурация $np \\times nt$")
-    ax.set_title(
-        f"Сравнение конфигураций при фиксированном общем числе работников "
-        f"($N={n}$)"
-    )
+    ax.set_title(title)
     ax.grid(axis="y", linestyle=":", alpha=0.5)
     ax.set_axisbelow(True)
     ax.set_ylim(0, max(bar_values) * 1.12)
@@ -289,7 +288,6 @@ def plot_workers_comparison(
     fig.savefig(out_path, dpi=160, bbox_inches="tight")
     plt.close(fig)
 
-
 def plot_speedup_vs_workers(
     speedup: dict[tuple[int, int, int], float],
     out_path: Path,
@@ -303,7 +301,7 @@ def plot_speedup_vs_workers(
 
     k_values = sorted({k for per_n in by_n_k.values() for k in per_n})
 
-    fig, ax = plt.subplots(figsize=(8, 5))
+    fig, ax = plt.subplots(figsize=(6, 4.5))
     markers = {128: "o", 256: "s", 512: "^"}
     colors = {128: "tab:blue", 256: "tab:orange", 512: "tab:green"}
 
@@ -335,9 +333,65 @@ def plot_speedup_vs_workers(
     ax.set_xlabel("Общее число работников $K = np \\cdot nt$")
     ax.set_ylabel("Максимальное ускорение $S$")
     ax.set_title(
-        "Максимальное ускорение в зависимости от общего числа работников"
+        "Максимальное ускорение"
     )
     ax.set_ylim(bottom=0, top=max(k_values) * 1.08)
+    ax.grid(True, which="major", linestyle=":", alpha=0.5)
+    ax.legend()
+
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=160)
+    plt.close(fig)
+
+
+def plot_efficiency_vs_workers(
+    efficiency: dict[tuple[int, int, int], float],
+    out_path: Path,
+) -> None:
+    by_n_k: dict[int, dict[int, float]] = {
+        n: defaultdict(float) for n in N_VALUES
+    }
+    for (n, np, nt), e in efficiency.items():
+        k = np * nt
+        by_n_k[n][k] = max(by_n_k[n][k], e)
+
+    k_values = sorted({k for per_n in by_n_k.values() for k in per_n})
+
+    fig, ax = plt.subplots(figsize=(6, 4.5))
+    markers = {128: "o", 256: "s", 512: "^"}
+    colors = {128: "tab:blue", 256: "tab:orange", 512: "tab:green"}
+
+    for n in N_VALUES:
+        ks = sorted(by_n_k[n])
+        es = [by_n_k[n][k] for k in ks]
+        ax.plot(
+            ks,
+            es,
+            marker=markers[n],
+            color=colors[n],
+            linewidth=1.8,
+            label=f"$N={n}$",
+        )
+
+    ax.axhline(
+        1.0,
+        linestyle="--",
+        color="black",
+        linewidth=1.5,
+        label="Идеальная эффективность ($E=1$)",
+    )
+
+    ax.set_xscale("log", base=2)
+    ax.set_xticks(k_values)
+    ax.set_xticklabels([str(k) for k in k_values])
+    ax.minorticks_off()
+    ax.set_xlabel("Общее число работников $K = np \\cdot nt$")
+    ax.set_ylabel("Максимальная эффективность $E$")
+    ax.set_title(
+        "Максимальная эффективность"
+    )
+    ax.set_ylim(0.0, 1.05)
     ax.grid(True, which="major", linestyle=":", alpha=0.5)
     ax.legend()
 
@@ -350,29 +404,26 @@ def plot_speedup_vs_workers(
 def figure_tex(
     workers_png: Path,
     speedup_png: Path,
-    tex_dir: Path,
+    efficiency_png: Path,
 ) -> str:
-    workers_rel = workers_png.name
-    speedup_rel = speedup_png.name
     return "\n".join([
         r"\begin{figure}[!ht]",
         r"\centering",
-        rf"\includegraphics[width=\linewidth]{{{workers_rel}}}",
-        rf"\caption{{Сравнение конфигураций при фиксированном общем числе работников "
-        rf"$K=np\cdot nt$ для сетки $N={WORKERS_COMPARISON_N}$.}}",
-        r"\label{fig:hybrid_workers}",
+        rf"\includegraphics[width=0.48\linewidth]{{{speedup_png.name}}}\hfill",
+        rf"\includegraphics[width=0.48\linewidth]{{{efficiency_png.name}}}",
+        r"\caption{Гибридная MPI/OpenMP-версия: зависимость максимального ускорения и максимальной эффективности от общего числа работников.}"
+        r"\label{fig:hybrid_speedup_efficiency}",
         r"\end{figure}",
         "",
         r"\begin{figure}[!ht]",
         r"\centering",
-        rf"\includegraphics[width=0.85\linewidth]{{{speedup_rel}}}",
-        r"\caption{Максимальное ускорение $S$ в зависимости от общего числа "
-        r"работников $K=np\cdot nt$ для сеток $N=128, 256, 512$.}",
-        r"\label{fig:hybrid_speedup_workers}",
+        rf"\includegraphics[width=\linewidth]{{{workers_png.name}}}",
+        r"\caption{Сравнение ускорений конфигураций гибридной MPI/OpenMP-версии "
+        r"при фиксированном общем числе работников $K=np\cdot nt$ для сетки $N=512$.}",
+        r"\label{fig:hybrid_workers}",
         r"\end{figure}",
         "",
     ])
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(
@@ -415,9 +466,19 @@ def main() -> None:
 
     workers_png = args.plot_dir / f"hybrid_workers_N{WORKERS_COMPARISON_N}.png"
     speedup_png = args.plot_dir / "hybrid_speedup_vs_workers.png"
+    efficiency_png = args.plot_dir / "hybrid_efficiency_vs_workers.png"
 
-    plot_workers_comparison(hybrid_mean, speedup, workers_png)
+    plot_workers_comparison(
+        speedup,
+        workers_png,
+        ylabel="Ускорение $S$",
+        title=(
+            "Сравнение конфигураций при фиксированном общем числе работников "
+            f"($N={WORKERS_COMPARISON_N}$)"
+        ),
+    )
     plot_speedup_vs_workers(speedup, speedup_png)
+    plot_efficiency_vs_workers(efficiency, efficiency_png)
 
     tables = [
         latex_workers_table(hybrid_mean, speedup, efficiency, n, seq_mean[n])
@@ -425,11 +486,16 @@ def main() -> None:
     ]
     args.tex_output.parent.mkdir(parents=True, exist_ok=True)
     args.tex_output.write_text(
-        "\n".join(tables) + "\n" + figure_tex(workers_png, speedup_png, args.tex_output.parent)
+        "\n".join(tables)
+        + "\n"
+        + figure_tex(workers_png, speedup_png, efficiency_png)
     )
 
     print(f"Таблицы записаны в {args.tex_output}")
-    print(f"Графики записаны в {workers_png} и {speedup_png}")
+    print(
+        "Графики записаны в "
+        f"{workers_png}, {speedup_png} и {efficiency_png}"
+    )
 
 
 if __name__ == "__main__":

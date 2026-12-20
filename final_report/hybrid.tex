@@ -147,14 +147,14 @@ $K$ & $np \times nt$ & Время, с & Ускорение $S$ & Эффекти�
 
 \begin{figure}[!ht]
 \centering
-\includegraphics[width=\linewidth]{hybrid_workers_N512.png}
-\caption{Сравнение конфигураций при фиксированном общем числе работников $K=np\cdot nt$ для сетки $N=512$.}
-\label{fig:hybrid_workers}
+\includegraphics[width=0.48\linewidth]{hybrid_speedup_vs_workers.png}\hfill
+\includegraphics[width=0.48\linewidth]{hybrid_efficiency_vs_workers.png}
+\caption{Гибридная MPI/OpenMP-версия: зависимость максимального ускорения и максимальной эффективности от общего числа работников.}\label{fig:hybrid_speedup_efficiency}
 \end{figure}
 
 \begin{figure}[!ht]
 \centering
-\includegraphics[width=0.85\linewidth]{hybrid_speedup_vs_workers.png}
-\caption{Максимальное ускорение $S$ в зависимости от общего числа работников $K=np\cdot nt$ для сеток $N=128, 256, 512$.}
-\label{fig:hybrid_speedup_workers}
+\includegraphics[width=\linewidth]{hybrid_workers_N512.png}
+\caption{Сравнение ускорений конфигураций гибридной MPI/OpenMP-версии при фиксированном общем числе работников $K=np\cdot nt$ для сетки $N=512$.}
+\label{fig:hybrid_workers}
 \end{figure}

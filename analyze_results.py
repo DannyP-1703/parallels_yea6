@@ -76,11 +76,6 @@ def main() -> None:
         rf"^openmp_L{re.escape(L_value)}_threads_(?P<threads>\d+)\."
         rf"(?P<job>.+)\.out$"
     )
-    mpi_re = re.compile(
-        rf"^mpi_L{re.escape(L_value)}_procs_(?P<procs>\d+)\."
-        rf"(?P<job>.+)\.out$"
-    )
-
     # Results: config -> N -> list[(time, error)].
     # config is None for sequential, otherwise the OpenMP thread count.
     results: dict[int, dict[int | None, list[tuple[float, float]]]] = defaultdict(
@@ -90,17 +85,13 @@ def main() -> None:
     matched = 0
 
     for path in sorted(directory.glob("*.out")):
-        # seq_match = seq_re.match(path.name)
-        # omp_match = omp_re.match(path.name)
-        mpi_match = mpi_re.match(path.name)
+        seq_match = seq_re.match(path.name)
+        omp_match = omp_re.match(path.name)
 
-        # if seq_match:
-            # config: int | None = None
-            # pass
-        # elif omp_match:
-        #     config = int(omp_match.group("threads"))
-        if mpi_match:
-            config = int(mpi_match.group("procs"))
+        if seq_match:
+            config: int | None = None
+        elif omp_match:
+            config = int(omp_match.group("threads"))
         else:
             continue
 
@@ -118,8 +109,7 @@ def main() -> None:
     if matched == 0:
         parser.error(
             f"no matching seq_L{L_value}.*.out or "
-            f"openmp_L{L_value}_threads_*.out files or "
-            f"mpi_L{L_value}_procs_*.out files in {directory}"
+            f"openmp_L{L_value}_threads_*.out files in {directory}"
         )
     if problems:
         raise SystemExit("Could not process some logs:\n  " + "\n  ".join(problems))
@@ -135,6 +125,10 @@ def main() -> None:
                 f"N={n}: errors differ across runs/configurations "
                 f"(min={min(all_errors):.9e}, max={max(all_errors):.9e})"
             )
+
+    latex_L = "1" if L_value == "1" else r"\pi"
+    speedups_by_n: dict[int, list[tuple[int, float]]] = {}
+    efficiencies_by_n: dict[int, list[tuple[int, float]]] = {}
 
     output: list[str] = []
     for n in (128, 256, 512):
@@ -152,32 +146,38 @@ def main() -> None:
             r"\scriptsize",
             r"\setlength{\tabcolsep}{4pt}",
             r"\renewcommand{\arraystretch}{0.9}",
-            rf"\caption{{Результаты расчётов для сетки $N={n}$ ($L={L_value}$).}}",
-            r"\vspace{-2mm}",
+            rf"\caption{{Результаты расчётов для сетки $N={n}$ ($L={latex_L}$).}}",
+            r"\vspace{2mm}",
             r"\begin{tabular}{r r r r r}",
             r"\hline",
-            r"Число потоков & Время, с & Ускорение $S$ & Эффективность $E$ & Ошибка $\delta$ \\",
+            r"Число нитей & Время, с & Ускорение $S$ & Эффективность $E$ & Ошибка $\delta$ \\",
             r"\hline",
             rf"Последовательно & {fmt_time(seq_time)} & 1.000 & --- & {fmt_error(statistics.mean(e for _, e in seq_rows))} \\",
         ])
 
         thread_counts = sorted(k for k in configs if k is not None)
+        speedup_points: list[tuple[int, float]] = []
+        efficiency_points: list[tuple[int, float]] = []
         for k in thread_counts:
             rows = configs[k]
             avg_time = statistics.mean(t for t, _ in rows)
             avg_error = statistics.mean(e for _, e in rows)
             speedup = seq_time / avg_time if avg_time else float("inf")
             efficiency = speedup / k
+            speedup_points.append((k, speedup))
+            efficiency_points.append((k, efficiency))
             output.append(
                 f"{k} & {fmt_time(avg_time)} & {speedup:.3f} & "
                 f"{efficiency:.3f} & {fmt_error(avg_error)} \\\\"
             )
+        speedups_by_n[n] = speedup_points
+        efficiencies_by_n[n] = efficiency_points
 
         output.extend([
             r"\hline",
             r"\end{tabular}",
             r"\end{table}",
-            r"\vspace{-3mm}",
+            r"\vspace{3mm}",
             "",
         ])
 
@@ -199,91 +199,87 @@ def main() -> None:
 
     plot_dir.mkdir(parents=True, exist_ok=True)
 
-    fig, ax = plt.subplots(figsize=(8, 5))
-    plotted = False
-    max_threads = 0
+    metrics = {
+        "speedup": {
+            "values": speedups_by_n,
+            "ylabel": "Ускорение",
+            "title": rf"Ускорение OpenMP-версии ($L={latex_L}$)",
+            "filename": f"speedup_omp_L{L_value}.png",
+        },
+        "efficiency": {
+            "values": efficiencies_by_n,
+            "ylabel": "Эффективность",
+            "title": rf"Эффективность OpenMP-версии ($L={latex_L}$)",
+            "filename": f"efficiency_omp_L{L_value}.png",
+        },
+    }
 
-    for n in (128, 256, 512):
-        configs = results.get(n, {})
-        seq_rows = configs.get(None, []) or results.get(n, {}).get(1, [])
+    for metric, cfg in metrics.items():
+        fig, ax = plt.subplots(figsize=(6, 4.5))
+        plotted = False
+        max_threads = 0
 
-        if not seq_rows:
-            print(f"Skipping N={n}: no sequential baseline.")
-            continue
-
-        thread_counts = sorted(
-            k for k in configs if k is not None and k > 0
-        )
-
-        if not thread_counts:
-            print(f"Skipping N={n}: no OpenMP results.")
-            continue
-
-        seq_time = statistics.mean(
-            time for time, _ in seq_rows
-        )
-
-        speedups = []
-        for threads in thread_counts:
-            avg_omp_time = statistics.mean(
-                time for time, _ in configs[threads]
+        for n in (128, 256, 512):
+            values = cfg["values"].get(n)
+            if not values:
+                continue
+            thread_counts, metric_values = zip(*values)
+            ax.plot(
+                thread_counts,
+                metric_values,
+                marker="o",
+                linewidth=1.8,
+                label=f"N={n}",
             )
-            speedups.append(
-                seq_time / avg_omp_time
-                if avg_omp_time > 0 else float("inf")
-            )
+            max_threads = max(max_threads, max(thread_counts))
+            plotted = True
 
-        ax.plot(
-            thread_counts,
-            speedups,
-            marker="o",
-            linewidth=1.8,
-            label=f"N={n}",
-        )
-
-        max_threads = max(max_threads, max(thread_counts))
-        plotted = True
-
-    if plotted:
-        # Ideal linear speedup, stopped at 20 threads.
-        ideal_threads = [k for k in (1, 4, 8, 12, 16, 20, 32, 48)]
-        ax.plot(
-            ideal_threads,
-            ideal_threads,
-            linestyle="--",
-            color="black",
-            linewidth=1.5,
-            label="Идеальное ускорение (S = K)",
-        )
-
-        ax.set_xscale("log", base=2)
+        if not plotted:
+            plt.close(fig)
+            print(f"No {metric} graph was created for L={L_value}.")
+            continue
 
         thread_ticks = sorted({
             k
-            for configs in results.values()
-            for k in configs
-            if k is not None and k > 0
+            for per_n in cfg["values"].values()
+            for k, _ in per_n
         })
 
+        if metric == "speedup":
+            ideal_threads = [k for k in (1, 4, 8, 12, 16, 20)]
+            ax.plot(
+                ideal_threads,
+                ideal_threads,
+                linestyle="--",
+                color="black",
+                linewidth=1.5,
+                label="Идеальное ускорение ($S=K$)",
+            )
+        else:
+            ax.axhline(
+                1.0,
+                linestyle="--",
+                color="black",
+                linewidth=1.5,
+                label="Идеальная эффективность ($E=1$)",
+            )
+            ax.set_ylim(0.0, 1.05)
+
+        ax.set_xscale("log", base=2)
         ax.set_xticks(thread_ticks)
         ax.set_xticklabels([str(k) for k in thread_ticks])
         ax.set_xlim(left=1, right=max(20, max_threads))
-
-        ax.set_xlabel("Количество процессов (логарифмическая шкала)")
-        ax.set_ylabel("Ускорение")
-        ax.set_title(f"Ускорение (L={L_value})")
+        ax.set_xlabel("Количество нитей (логарифмическая шкала)")
+        ax.set_ylabel(cfg["ylabel"])
+        ax.set_title(cfg["title"])
         ax.legend()
         ax.grid(True, which="both", linestyle=":", alpha=0.5)
 
         fig.tight_layout()
-        output_path = plot_dir / f"speedup_mpi_L{L_value}.png"
+        output_path = plot_dir / cfg["filename"]
         fig.savefig(output_path, dpi=160)
         plt.close(fig)
-
-        print(f"Saved combined graph: {output_path}")
-    else:
-        plt.close(fig)
-        print("No speedup graph was created.")
+        print(f"Saved {metric} graph: {output_path}")
 
 
 if __name__ == "__main__":
